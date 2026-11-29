@@ -1,0 +1,43 @@
+name: Monitor Run Factory Schedule
+
+on:
+  workflow_dispatch: # Позволяет запускать проверку вручную для теста
+  schedule:
+    # Пятница: каждые 10 минут с 08:00 до 16:50 МСК (05:00–13:50 UTC)
+    - cron: "*/10 5-13 * * 5"
+    # Пятница вечер: каждые 30 минут с 17:00 до 21:30 МСК (14:00–18:30 UTC)
+    - cron: "*/30 14-18 * * 5"
+    # Остальные дни (Пн–Чт, Сб–Вс): каждые 30 минут с 09:00 до 21:30 МСК (06:00–18:30 UTC)
+    - cron: "*/30 6-18 * * 0-4,6"
+
+permissions:
+  contents: write # Нужно, чтобы скрипт мог сохранять last_state.txt обратно в репозиторий
+
+jobs:
+  check-schedule:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Скачать репозиторий
+        uses: actions/checkout@v4
+
+      - name: Установить Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Установить зависимости
+        run: pip install requests beautifulsoup4
+
+      - name: Запустить проверку расписания
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+        run: python monitor.py
+
+      - name: Сохранить новое состояние
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add last_state.txt
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Update schedule state" && git push)
