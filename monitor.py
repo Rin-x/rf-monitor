@@ -88,5 +88,5 @@ def main() -> None:
         print("Изменений нет.")
 
 
-if name == "main":
+if __name__ == "__main__":
     main()
