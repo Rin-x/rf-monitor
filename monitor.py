@@ -57,6 +57,23 @@ def format_date(start_date: str) -> str:
         return start_date[:10]
 
 
+def format_workout(w: dict) -> str:
+    date_str = format_date(w["start_date"])
+    block = (
+        f"📅 <b>{date_str} | {w['time']}</b>\n"
+        f"🏃 {w['title']}\n"
+        f"📍 {w['location']}\n"
+        f"🎟 <b>{w['spots']}</b>"
+    )
+    if w["coach"]:
+        block += f"\n👤 {w['coach']}"
+    return block
+
+
+def is_sold_out(spots_text: str) -> bool:
+    return "мест нет" in spots_text.lower()
+
+
 def fetch_week_workouts(week_offset: int) -> dict[str, dict]:
     headers = {
         "User-Agent": (
@@ -144,14 +161,14 @@ def main() -> None:
 
     old_workouts = load_old_state()
 
-    # Первый запуск в новом формате: сохраняем текущее расписание без спама
+    # Первый запуск: сохраняем текущее расписание без спама
     if old_workouts is None:
         with open(STATE_FILE, "w", encoding="utf-8") as f:
             json.dump(current_workouts, f, ensure_ascii=False, indent=2)
         print(f"Первичное состояние сохранено. Найдено тренировок: {len(current_workouts)}")
         return
 
-    # Ищем новые тренировки, которых не было в прошлый раз
+    # 1. Ищем новые тренировки
     new_items = [
         info
         for wid, info in current_workouts.items()
@@ -159,31 +176,40 @@ def main() -> None:
     ]
     new_items.sort(key=lambda x: x["start_date"])
 
-    if new_items:
-        lines = []
-        for w in new_items:
-            date_str = format_date(w["start_date"])
-            block = (
-                f"📅 <b>{date_str} | {w['time']}</b>\n"
-                f"🏃 {w['title']}\n"
-                f"📍 {w['location']}\n"
-                f"🎟 <b>{w['spots']}</b>"
-            )
-            if w["coach"]:
-                block += f"\n👤 {w['coach']}"
-            lines.append(block)
+    # 2. Ищем тренировки, где раньше было «Мест нет», а теперь появились места
+    freed_items = [
+        info
+        for wid, info in current_workouts.items()
+        if wid in old_workouts
+        and is_sold_out(old_workouts[wid].get("spots", ""))
+        and not is_sold_out(info.get("spots", ""))
+        and info.get("spots") != "Места не указаны"
+    ]
+    freed_items.sort(key=lambda x: x["start_date"])
 
+    sections = []
+    if new_items:
+        blocks = "\n\n".join(format_workout(w) for w in new_items)
+        sections.append(f"🔥 <b>Новые тренировки в Run Factory Казань!</b>\n\n{blocks}")
+
+    if freed_items:
+        blocks = "\n\n".join(format_workout(w) for w in freed_items)
+        sections.append(f"🟢 <b>Освободилось место на тренировке!</b>\n\n{blocks}")
+
+    if sections:
         message = (
-            "🔥 <b>Новые тренировки в Run Factory Казань!</b>\n\n"
-            + "\n\n".join(lines)
+            "\n\n━━━━━━━━━━━━━━\n\n".join(sections)
             + f"\n\n<a href='{SCHEDULE_URL}'>Открыть расписание</a>"
         )
         send_telegram(message)
-        print(f"Найдено новых тренировок: {len(new_items)}. Уведомление отправлено.")
+        print(
+            f"Уведомление отправлено. Новых: {len(new_items)}, "
+            f"освободилось мест: {len(freed_items)}."
+        )
     else:
-        print(f"Новых тренировок нет. Всего в базе: {len(current_workouts)}.")
+        print(f"Изменений нет. Всего тренировок в базе: {len(current_workouts)}.")
 
-    # Всегда обновляем файл, чтобы актуальные остатки мест тоже сохранялись
+    # Всегда сохраняем актуальное состояние
     with open(STATE_FILE, "w", encoding="utf-8") as f:
         json.dump(current_workouts, f, ensure_ascii=False, indent=2)
 
