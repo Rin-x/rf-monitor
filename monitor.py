@@ -1,6 +1,7 @@
 import json
 import os
 import sys
+import time
 from datetime import datetime
 import requests
 from bs4 import BeautifulSoup
@@ -35,7 +36,6 @@ def send_telegram(text: str) -> None:
 
 
 def extract_html_strings(obj) -> list[str]:
-    """Рекурсивно достает все HTML-строки с расписанием из JSON-ответа."""
     result = []
     if isinstance(obj, str):
         if "data-timetable-item" in obj:
@@ -149,8 +149,7 @@ def load_old_state() -> dict | None:
         return None
 
 
-def main() -> None:
-    # Проверяем текущую (0) и следующую (1) недели
+def check_once() -> None:
     current_workouts: dict[str, dict] = {}
     for week in (0, 1):
         current_workouts.update(fetch_week_workouts(week))
@@ -161,14 +160,12 @@ def main() -> None:
 
     old_workouts = load_old_state()
 
-    # Первый запуск: сохраняем текущее расписание без спама
     if old_workouts is None:
         with open(STATE_FILE, "w", encoding="utf-8") as f:
             json.dump(current_workouts, f, ensure_ascii=False, indent=2)
         print(f"Первичное состояние сохранено. Найдено тренировок: {len(current_workouts)}")
         return
 
-    # 1. Ищем новые тренировки
     new_items = [
         info
         for wid, info in current_workouts.items()
@@ -176,7 +173,6 @@ def main() -> None:
     ]
     new_items.sort(key=lambda x: x["start_date"])
 
-    # 2. Ищем тренировки, где раньше было «Мест нет», а теперь появились места
     freed_items = [
         info
         for wid, info in current_workouts.items()
@@ -209,9 +205,29 @@ def main() -> None:
     else:
         print(f"Изменений нет. Всего тренировок в базе: {len(current_workouts)}.")
 
-    # Всегда сохраняем актуальное состояние
     with open(STATE_FILE, "w", encoding="utf-8") as f:
         json.dump(current_workouts, f, ensure_ascii=False, indent=2)
+
+
+def main() -> None:
+    duration_minutes = int(os.environ.get("DURATION_MINUTES", "0"))
+
+    if duration_minutes <= 0:
+        check_once()
+        return
+
+    print(f"Запуск частого мониторинга на {duration_minutes} мин (раз в минуту).")
+    end_time = time.time() + duration_minutes * 60
+
+    while True:
+        try:
+            check_once()
+        except Exception as e:
+            print(f"Ошибка при проверке: {e}")
+
+        if time.time() >= end_time:
+            break
+        time.sleep(60)
 
 
 if __name__ == "__main__":
