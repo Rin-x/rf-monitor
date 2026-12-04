@@ -5,14 +5,15 @@ on:
   schedule:
     # Вт и Чт в 18:00 МСК (15:00 UTC) — цикл на 60 минут (раз в минуту)
     - cron: "0 15 * * 2,4"
-    # Пт в 11:00 МСК (08:00 UTC) — цикл на 120 минут (раз в минуту)
-    - cron: "0 8 * * 5"
+    # Пт в 10:30 МСК (07:30 UTC) — цикл на 150 минут до 13:00 МСК (раз в минуту)
+    - cron: "30 7 * * 5"
     # Пн, Ср, Сб, Вс — каждые 30 минут весь день
     - cron: "*/30 * * * 0,1,3,6"
     # Вт и Чт — каждые 30 минут, кроме окна 18:00–18:59 МСК
     - cron: "*/30 0-14,16-23 * * 2,4"
-    # Пт — каждые 30 минут, кроме окна 11:00–12:59 МСК
-    - cron: "*/30 0-7,10-23 * * 5"
+    # Пт — каждые 30 минут, кроме окна 10:30–12:59 МСК
+    - cron: "*/30 0-6,10-23 * * 5"
+    - cron: "0 7 * * 5"
 
 concurrency:
   group: rf-monitor
@@ -45,8 +46,8 @@ jobs:
         run: |
           if [ "$SCHEDULE_CRON" = "0 15 * * 2,4" ]; then
             DURATION_MINUTES=60 python monitor.py
-          elif [ "$SCHEDULE_CRON" = "0 8 * * 5" ]; then
-            DURATION_MINUTES=120 python monitor.py
+          elif [ "$SCHEDULE_CRON" = "30 7 * * 5" ]; then
+            DURATION_MINUTES=150 python monitor.py
           else
             DURATION_MINUTES=0 python monitor.py
           fi
